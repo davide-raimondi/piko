@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Floating island rock -->
+    <path
+        android:fillColor="#593520"
+        android:strokeColor="#1d111a"
+        android:strokeWidth="2"
+        android:pathData="M24,66 L84,66 L73,80 L55,91 L39,81 Z" />
+    <!-- Lush green turf -->
+    <path
+        android:fillColor="#52cf60"
+        android:strokeColor="#1d111a"
+        android:strokeWidth="2"
+        android:pathData="M22,64 Q22,56 36,56 L72,56 Q86,56 86,64 Q86,70 74,70 L34,70 Q22,70 22,64 Z" />
+    <!-- Piko scarf -->
+    <path
+        android:fillColor="#ff6347"
+        android:strokeColor="#241826"
+        android:strokeWidth="1.6"
+        android:pathData="M45,52 Q31,50 25,44 Q33,57 47,57 Z" />
+    <!-- Piko tunic -->
+    <path
+        android:fillColor="#129c98"
+        android:strokeColor="#241826"
+        android:strokeWidth="1.8"
+        android:pathData="M46,49 L62,49 L65,61 L43,61 Z" />
+    <!-- Piko ears -->
+    <path
+        android:fillColor="#ff7842"
+        android:strokeColor="#241826"
+        android:strokeWidth="1.8"
+        android:pathData="M44,37 L38,22 L52,33 Z" />
+    <path
+        android:fillColor="#ff7842"
+        android:strokeColor="#241826"
+        android:strokeWidth="1.8"
+        android:pathData="M56,33 L68,21 L64,37 Z" />
+    <!-- Teal ear tip -->
+    <path
+        android:fillColor="#5ef2e6"
+        android:pathData="M65,24m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <!-- Piko head -->
+    <path
+        android:fillColor="#ff7842"
+        android:strokeColor="#241826"
+        android:strokeWidth="2"
+        android:pathData="M54,41m-12,0a12,10 0,1 1,24 0a12,10 0,1 1,-24 0" />
+    <!-- Snout -->
+    <path
+        android:fillColor="#fff5e4"
+        android:pathData="M58,44m-7,0a7,5 0,1 1,14 0a7,5 0,1 1,-14 0" />
+    <!-- Eye -->
+    <path
+        android:fillColor="#ffffff"
+        android:pathData="M58,39m-3.6,0a3.6,4.2 0,1 1,7.2 0a3.6,4.2 0,1 1,-7.2 0" />
+    <path
+        android:fillColor="#182433"
+        android:pathData="M59,39m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0" />
+    <!-- Nose -->
+    <path
+        android:fillColor="#241826"
+        android:pathData="M65,42m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0" />
+</vector>
