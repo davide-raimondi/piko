@@ -542,14 +542,23 @@
       addPlat(0, 430, 450, 170); addCrate(340, 392, 'heart'); lv.springs.push({ x: 540, y: 430, squash: 0 });
       addPlat(660, 370, 350, 230); addPlat(750, 258, 160, 18, true); lv.cages.push({ x: 830, y: 213, freed: false, anim: 0 });
       lv.starRings.push({ x: 1100, y: 280, cd: 0, pulse: 0 });
-      addPlat(1220, 420, 1200, 180); addPlat(1370, 300, 175, 18, true); addPlat(2095, 300, 175, 18, true);
+      addPlat(1220, 420, 1200, 180); addPlat(1370, 300, 175, 18, true); addPlat(1745, 250, 150, 18, true, null, true); addPlat(2095, 300, 175, 18, true);
       lv.springs.push({ x: 1280, y: 420, squash: 0 }, { x: 2360, y: 420, squash: 0 });
       lv.cages.push({ x: 1458, y: 255, freed: false, anim: 0 }, { x: 2182, y: 255, freed: false, anim: 0 });
       addArc(490, 310, 660, 290, 72, 4);
       lv.boss = {
-        active: false, defeated: false, x: 1820, y: 210, baseX: 1820, baseY: 210, hp: 10, maxHp: 10, phase: 1, lastPhase: 1, timer: 1.5, flash: 0,
-        totems: [{ x: 1680, y: 245, state: 'idle', timer: 0, targetX: 1680 }, { x: 1960, y: 245, state: 'idle', timer: 0, targetX: 1960 }],
-        shockwaves: [], orbs: []
+        active: false, defeated: false,
+        x: 1820, y: 205, baseX: 1820, baseY: 205,
+        hp: 16, maxHp: 16, dispHp: 16,
+        phase: 1, lastPhase: 1,
+        timer: 1.35, flash: 0, wardTimer: 0, wardHit: 0, wardPopupCd: 0,
+        action: 'hover', actionTimer: 0, attackStep: 0,
+        swoopFromX: 1820, swoopToX: 1340, swoopY: 360,
+        totems: [
+          { x: 1665, y: 240, state: 'idle', timer: 0, delay: 0, targetX: 1665, side: -1 },
+          { x: 1975, y: 240, state: 'idle', timer: 0, delay: 0, targetX: 1975, side: 1 }
+        ],
+        shockwaves: [], orbs: [], pillars: [], trails: []
       };
     }
     return lv;
@@ -741,6 +750,17 @@
         else defeatEnemy(e, e.x > px ? 1 : -1);
       }
     }
+    if (level.boss && level.boss.active && !level.boss.defeated && level.boss.flash <= 0) {
+      const b = level.boss;
+      for (const tm of b.totems) {
+        if (tm.state === 'stunned' && dist2(px, py - 18, tm.x, tm.y) < 92) {
+          damageBoss(2); b.wardTimer = Math.max(b.wardTimer, 2.2); tm.state = 'idle'; break;
+        }
+      }
+      if (b.flash <= 0 && dist2(px, py - 24, b.x, b.y) < 96) {
+        b.wardTimer = Math.max(b.wardTimer, 2.4); damageBoss(2);
+      }
+    }
   }
 
   function updateShurikens(dt) {
@@ -825,19 +845,33 @@
       if (level.boss && level.boss.active && !level.boss.defeated) {
         const b = level.boss;
         for (const o of b.orbs) {
-          if (!o.reflected && dist2(s.x, s.y, o.x, o.y) < 22 + rad) {
+          if (o.reflectable && !o.reflected && dist2(s.x, s.y, o.x, o.y) < 24 + rad) {
             o.reflected = true; const dx = b.x - o.x, dy = b.y - o.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
-            o.vx = (dx / d) * 640; o.vy = (dy / d) * 640; AudioSys.boost(); haptic(16);
-            spawnRing(o.x, o.y, 44, '#ffe866', 0.28, 2.4); spawnPopup(o.x, o.y - 16, 'RESPINTO!', '#ffe866');
+            o.vx = (dx / d) * 690; o.vy = (dy / d) * 690; AudioSys.boost(); haptic(16);
+            spawnRing(o.x, o.y, 48, '#ffe866', 0.28, 2.6); spawnPopup(o.x, o.y - 18, 'CONTRATTACCO!', '#ffe866');
             if (!s.mega) { s.active = false; break; }
           }
         }
         if (!s.active) continue;
         for (const tm of b.totems) {
-          if (tm.state === 'stunned' && b.flash <= 0 && dist2(s.x, s.y, tm.x, tm.y) < 32 + rad) { damageBoss(s.mega ? 2 : 1); tm.state = 'idle'; s.active = false; break; }
+          if (tm.state === 'stunned' && b.flash <= 0 && dist2(s.x, s.y, tm.x, tm.y) < 34 + rad) {
+            damageBoss(s.mega ? 2 : 1); b.wardTimer = Math.max(b.wardTimer, 1.8); tm.state = 'idle'; s.active = false; break;
+          }
         }
         if (!s.active) continue;
-        if (b.flash <= 0 && dist2(s.x, s.y, b.x, b.y) < 46 + rad) { damageBoss(s.mega ? 2 : 1); s.active = false; }
+        if (dist2(s.x, s.y, b.x, b.y) < 48 + rad) {
+          const wardActive = b.wardTimer <= 0 && b.action !== 'swoop_recover' && (b.phase >= 2 || b.action === 'swoop_dash');
+          if (!s.mega && wardActive) {
+            b.wardHit = 0.28; AudioSys.shield();
+            spawnRing(s.x, s.y, 34, '#70f3ff', 0.22, 2.4);
+            if (b.wardPopupCd <= 0) { b.wardPopupCd = 1.2; spawnPopup(b.x, b.y - 68, 'SCUDO! CARICA O RIFLETTI!', '#70f3ff'); }
+            s.active = false;
+          } else if (b.flash <= 0) {
+            if (s.mega) b.wardTimer = Math.max(b.wardTimer, 2.4);
+            damageBoss(s.mega ? 2 : 1);
+            s.active = false;
+          }
+        }
       }
     }
   }
@@ -1142,55 +1176,211 @@
 
   function updateBoss(dt, ctrl, prevBottom) {
     const b = level.boss;
-    if (!b.active) { if (player.x > 1280) { b.active = true; AudioSys.cage(); spawnRing(b.x, b.y, 130, '#ff7df2', 0.55, 3); } else return; }
-    if (b.flash > 0) b.flash -= dt;
-    b.phase = b.hp > 7 ? 1 : (b.hp > 3 ? 2 : 3);
-    if (b.phase !== b.lastPhase) { b.lastPhase = b.phase; cam.shake = 13; AudioSys.cage(); spawnRing(b.x, b.y, 165, '#ffe866', 0.5, 3); level.hearts.push({ x: b.x, y: 390, vy: -240, phase: 0, collected: false }); }
-    b.x = b.baseX + Math.sin(globalTime * (1.2 + b.phase * 0.35)) * 185; b.y = b.baseY + Math.cos(globalTime * 2.2) * 24;
+    if (!b.active) {
+      if (player.x > 1280) {
+        b.active = true; cam.shake = 12; lightningAlpha = 0.55; AudioSys.cage();
+        spawnRing(b.x, b.y, 155, '#ff7df2', 0.6, 3.4);
+        spawnPopup(b.x, b.y - 78, 'MALAKOR SI RISVEGLIA!', '#ff9ce6');
+      } else return;
+    }
 
+    if (b.flash > 0) b.flash -= dt;
+    if (b.wardTimer > 0) b.wardTimer -= dt;
+    if (b.wardHit > 0) b.wardHit -= dt;
+    if (b.wardPopupCd > 0) b.wardPopupCd -= dt;
+    b.dispHp += (b.hp - b.dispHp) * Math.min(1, dt * 6.5);
+
+    b.phase = b.hp > 11 ? 1 : (b.hp > 5 ? 2 : 3);
+    if (b.phase !== b.lastPhase) {
+      b.lastPhase = b.phase; cam.shake = 16; lightningAlpha = 0.72; AudioSys.cage();
+      spawnRing(b.x, b.y, 195, '#ffe866', 0.55, 3.6);
+      burstP(b.x, b.y, 28, '#ff6be6', 280, 0.6, 80);
+      spawnPopup(b.x, b.y - 80, b.phase === 2 ? 'FASE II: SCUDO ARCANO!' : 'FASE III: ECLISSI TOTALE!', '#ffe866');
+      if (b.phase === 2) level.hearts.push({ x: 1820, y: 385, vy: -240, phase: 0, collected: false });
+    }
+
+    const pcx = player.x + 14, pcy = player.y + 20;
+
+    // Movimento corpo principale e Picchiata Reale (Swoop)
+    if (b.action === 'swoop_windup') {
+      b.x += (b.swoopFromX - b.x) * Math.min(1, dt * 10);
+      b.y += (b.swoopY - b.y) * Math.min(1, dt * 10);
+      b.actionTimer -= dt;
+      if (b.actionTimer <= 0) {
+        b.action = 'swoop_dash'; b.actionTimer = b.phase === 3 ? 0.46 : 0.54;
+        AudioSys.shuriken(true); cam.shake = 7;
+      }
+    } else if (b.action === 'swoop_dash') {
+      const dur = b.phase === 3 ? 0.46 : 0.54;
+      const prog = 1 - Math.max(0, b.actionTimer / dur);
+      b.x = b.swoopFromX + (b.swoopToX - b.swoopFromX) * prog;
+      b.y = b.swoopY + Math.sin(prog * Math.PI) * 14;
+      if (Math.random() < 0.85) b.trails.push({ x: b.x, y: b.y, life: 0.24, maxLife: 0.24 });
+      if (overlapAABB(player.x + 3, player.y + 4, player.w - 6, player.h - 6, b.x - 38, b.y - 42, 76, 80)) {
+        if (player.vy > 40 && prevBottom <= b.y - 10 && b.flash <= 0) {
+          player.vy = -730; player.airJumps = player.maxAirJumps; player.stompGrace = 0.24;
+          AudioSys.stomp(3); damageBoss(2); b.wardTimer = 2.5; b.action = 'hover'; b.timer = 1.1;
+        } else damagePlayer(b.x);
+      }
+      b.actionTimer -= dt;
+      if (b.actionTimer <= 0) {
+        b.action = 'swoop_recover'; b.actionTimer = b.phase === 3 ? 0.82 : 1.05;
+        b.wardTimer = Math.max(b.wardTimer, b.actionTimer + 0.2);
+        spawnPopup(b.x, b.y - 74, 'VULNERABILE!', '#ffe866');
+      }
+    } else if (b.action === 'swoop_recover') {
+      b.y += (325 - b.y) * Math.min(1, dt * 5);
+      b.actionTimer -= dt;
+      if (b.actionTimer <= 0) { b.action = 'hover'; b.timer = b.phase === 3 ? 0.85 : 1.15; }
+    } else {
+      const spd = 1.25 + b.phase * 0.38;
+      const tx = b.baseX + Math.sin(globalTime * spd) * 235;
+      const ty = b.baseY + Math.cos(globalTime * 2.35) * 28;
+      b.x += (tx - b.x) * Math.min(1, dt * 6);
+      b.y += (ty - b.y) * Math.min(1, dt * 6);
+    }
+
+    for (let i = b.trails.length - 1; i >= 0; i--) { b.trails[i].life -= dt; if (b.trails[i].life <= 0) b.trails.splice(i, 1); }
+
+    // Artigli Spettrali (ex totem) con slam singolo o doppio sequenziale
     b.totems.forEach((tm, idx) => {
-      const rx = b.x + (idx === 0 ? -135 : 135), ry = b.y + 30 + Math.sin(globalTime * 3.2 + idx * 2) * 14;
-      if (tm.state === 'idle') { tm.x += (rx - tm.x) * 6 * dt; tm.y += (ry - tm.y) * 6 * dt; }
-      else if (tm.state === 'windup') { tm.x += (tm.targetX - tm.x) * 7 * dt; tm.y += (135 - tm.y) * 7 * dt; tm.timer -= dt; if (tm.timer <= 0) { tm.state = 'slam'; tm.timer = 0.25; } }
-      else if (tm.state === 'slam') {
-        tm.y += 1260 * dt;
-        if (tm.y >= 390) { tm.y = 390; tm.state = 'stunned'; tm.timer = 1.25; cam.shake = 10; AudioSys.hit(); spawnRing(tm.x, 416, 65, '#ff7df2', 0.32, 2.5, true); b.shockwaves.push({ x: tm.x, y: 416, vx: -315, life: 1.5 }, { x: tm.x, y: 416, vx: 315, life: 1.5 }); }
+      const rx = b.x + (idx === 0 ? -138 : 138), ry = b.y + 26 + Math.sin(globalTime * 3.4 + idx * 2.2) * 14;
+      if (tm.state === 'idle') {
+        tm.x += (rx - tm.x) * Math.min(1, 7.5 * dt); tm.y += (ry - tm.y) * Math.min(1, 7.5 * dt);
+      } else if (tm.state === 'queued') {
+        tm.x += (rx - tm.x) * Math.min(1, 7.5 * dt); tm.y += (ry - tm.y) * Math.min(1, 7.5 * dt);
+        tm.delay -= dt;
+        if (tm.delay <= 0) { tm.state = 'windup'; tm.timer = b.phase === 3 ? 0.50 : 0.60; tm.targetX = Math.max(1300, Math.min(2340, pcx)); }
+      } else if (tm.state === 'windup') {
+        tm.targetX += (Math.max(1300, Math.min(2340, pcx)) - tm.targetX) * Math.min(1, dt * 3.2);
+        tm.x += (tm.targetX - tm.x) * Math.min(1, 9.5 * dt); tm.y += (125 - tm.y) * Math.min(1, 8.5 * dt);
+        tm.timer -= dt;
+        if (tm.timer <= 0) { tm.state = 'slam'; AudioSys.slamStart(); }
+      } else if (tm.state === 'slam') {
+        tm.y += (b.phase === 3 ? 1520 : 1380) * dt;
+        if (overlapAABB(player.x + 4, player.y + 4, player.w - 8, player.h - 6, tm.x - 26, tm.y - 24, 52, 48)) damagePlayer(tm.x);
+        if (tm.y >= 392) {
+          tm.y = 392; tm.state = 'stunned'; tm.timer = b.phase === 3 ? 0.88 : 1.08;
+          cam.shake = 11; AudioSys.slamLand();
+          spawnRing(tm.x, 418, 72, '#ff7df2', 0.32, 2.8, true);
+          const swSpd = b.phase === 3 ? 405 : (b.phase === 2 ? 365 : 325);
+          b.shockwaves.push({ x: tm.x, y: 420, vx: -swSpd, life: 1.6 }, { x: tm.x, y: 420, vx: swSpd, life: 1.6 });
+        }
       } else if (tm.state === 'stunned') {
         tm.timer -= dt;
-        if ((player.slamming || (player.vy >= -40 && prevBottom <= tm.y + 12)) && overlapAABB(player.x, player.y, player.w, player.h, tm.x - 32, tm.y - 28, 64, 34) && b.flash <= 0) {
-          player.slamming = false; player.vy = ctrl.jumpHeld ? -720 : -590; player.airJumps = player.maxAirJumps; player.stompGrace = 0.2; AudioSys.stomp(2); damageBoss(1); tm.state = 'idle';
+        if ((player.slamming || (player.vy >= -40 && prevBottom <= tm.y + 14)) && overlapAABB(player.x, player.y, player.w, player.h, tm.x - 34, tm.y - 30, 68, 38) && b.flash <= 0) {
+          player.slamming = false; player.vy = ctrl.jumpHeld ? -750 : -620; player.airJumps = player.maxAirJumps; player.stompGrace = 0.22;
+          AudioSys.stomp(2); b.wardTimer = Math.max(b.wardTimer, 2.0); damageBoss(1); tm.state = 'idle';
         }
         if (tm.timer <= 0) tm.state = 'idle';
       }
     });
 
-    b.timer -= dt;
-    if (b.timer <= 0) {
-      if (b.phase === 1 || (b.phase === 3 && Math.random() < 0.5)) {
-        b.timer = b.phase === 3 ? 2.0 : 2.45;
-        const tm = b.totems[0].state === 'idle' ? b.totems[0] : b.totems[1];
-        if (tm.state === 'idle') { tm.state = 'windup'; tm.timer = 0.72; tm.targetX = Math.max(1320, Math.min(2310, player.x + 14)); }
-      } else {
-        b.timer = 1.95; const dx = (player.x + 14) - b.x, dy = (player.y + 20) - b.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
-        b.orbs.push({ x: b.x, y: b.y + 20, vx: (dx / d) * 320, vy: (dy / d) * 320, reflected: false });
+    // Scelta attacchi dinamica in rotazione quando è in hover
+    if (b.action === 'hover') {
+      b.timer -= dt;
+      if (b.timer <= 0) {
+        const move = b.attackStep % (b.phase >= 2 ? 4 : 3);
+        b.attackStep++;
+
+        if (move === 0) {
+          // Attacco 1: Artigli Spettrali (doppio sequenziale in Fase 2 e 3!)
+          b.timer = b.phase === 3 ? 1.75 : (b.phase === 2 ? 2.05 : 2.35);
+          if (b.totems[0].state === 'idle') {
+            b.totems[0].state = 'windup'; b.totems[0].timer = b.phase === 3 ? 0.50 : 0.62;
+            b.totems[0].targetX = Math.max(1300, Math.min(2340, pcx));
+          }
+          if (b.phase >= 2 && b.totems[1].state === 'idle') {
+            b.totems[1].state = 'queued'; b.totems[1].delay = b.phase === 3 ? 0.38 : 0.48;
+          }
+        } else if (move === 1) {
+          // Attacco 2: Raffica di Sfere del Vuoto (1 riflettibile rosa/oro + dardi oscuri non riflettibili)
+          b.timer = b.phase === 3 ? 1.45 : 1.75;
+          const baseAng = Math.atan2(pcy - (b.y + 18), pcx - b.x);
+          const spd = b.phase === 3 ? 415 : (b.phase === 2 ? 375 : 340);
+          b.orbs.push({ x: b.x, y: b.y + 18, vx: Math.cos(baseAng) * spd, vy: Math.sin(baseAng) * spd, reflectable: true, reflected: false });
+          const spread = b.phase === 1 ? [0.28] : (b.phase === 2 ? [-0.26, 0.26] : [-0.34, -0.17, 0.17, 0.34]);
+          for (const da of spread) {
+            const a = baseAng + da;
+            b.orbs.push({ x: b.x, y: b.y + 18, vx: Math.cos(a) * (spd * 1.06), vy: Math.sin(a) * (spd * 1.06), reflectable: false, reflected: false });
+          }
+          AudioSys.shuriken(false);
+        } else if (move === 2) {
+          // Attacco 3: Picchiata Reale (attraversa tutta l'arena bassa!)
+          const fromLeft = pcx > 1820;
+          b.swoopFromX = fromLeft ? 1310 : 2330;
+          b.swoopToX = fromLeft ? 2330 : 1310;
+          b.swoopY = 362;
+          b.action = 'swoop_windup';
+          b.actionTimer = b.phase === 3 ? 0.56 : 0.72;
+          AudioSys.slamStart();
+          spawnRing(b.x, b.y, 88, '#ff4757', 0.3, 2.6);
+        } else {
+          // Attacco 4 (Fase 2 & 3): Colonne di Fuoco dell'Eclissi dal pavimento!
+          b.timer = b.phase === 3 ? 1.65 : 2.0;
+          const count = b.phase === 3 ? 4 : 3;
+          const xs = [Math.max(1310, Math.min(2330, pcx))];
+          for (let k = 1; k < count; k++) {
+            const cand = 1340 + ((k * 310 + Math.floor(globalTime * 190)) % 960);
+            xs.push(cand);
+          }
+          for (const pxCol of xs) b.pillars.push({ x: pxCol, state: 'warn', timer: b.phase === 3 ? 0.64 : 0.76 });
+          AudioSys.crumble();
+        }
       }
     }
-    for (let i = b.shockwaves.length - 1; i >= 0; i--) { const s = b.shockwaves[i]; s.x += s.vx * dt; s.life -= dt; if (overlapAABB(player.x + 4, player.y + 6, player.w - 8, player.h - 6, s.x - 16, s.y - 22, 32, 22)) damagePlayer(s.x); if (s.life <= 0) b.shockwaves.splice(i, 1); }
+
+    // Aggiorna Colonne dell'Eclissi
+    for (let i = b.pillars.length - 1; i >= 0; i--) {
+      const pl = b.pillars[i];
+      pl.timer -= dt;
+      if (pl.state === 'warn' && pl.timer <= 0) {
+        pl.state = 'erupt'; pl.timer = 0.52;
+        cam.shake = Math.max(cam.shake, 8); AudioSys.slamLand();
+        burstP(pl.x, 416, 12, '#ff6be6', 230, 0.42, 80);
+      } else if (pl.state === 'erupt') {
+        if (overlapAABB(player.x + 4, player.y + 4, player.w - 8, player.h - 6, pl.x - 20, 155, 40, 265)) damagePlayer(pl.x);
+        if (pl.timer <= 0) b.pillars.splice(i, 1);
+      }
+    }
+
+    // Onde d'urto a terra
+    for (let i = b.shockwaves.length - 1; i >= 0; i--) {
+      const s = b.shockwaves[i]; s.x += s.vx * dt; s.life -= dt;
+      if (overlapAABB(player.x + 4, player.y + 6, player.w - 8, player.h - 6, s.x - 18, s.y - 26, 36, 26)) damagePlayer(s.x);
+      if (s.life <= 0 || s.x < 1210 || s.x > 2430) b.shockwaves.splice(i, 1);
+    }
+
+    // Proiettili / Sfere del Vuoto
     for (let i = b.orbs.length - 1; i >= 0; i--) {
       const o = b.orbs[i]; o.x += o.vx * dt; o.y += o.vy * dt;
-      if (o.reflected && dist2(o.x, o.y, b.x, b.y) < 62) { damageBoss(2); b.orbs.splice(i, 1); continue; }
-      if (!o.reflected && dist2(o.x, o.y, player.x + 14, player.y + 20) < 23) { damagePlayer(o.x); b.orbs.splice(i, 1); continue; }
-      if (o.y > 460 || o.x < 1180 || o.x > 2460) b.orbs.splice(i, 1);
+      if (o.reflected && dist2(o.x, o.y, b.x, b.y) < 64) {
+        b.wardTimer = Math.max(b.wardTimer, 3.0); damageBoss(2);
+        spawnPopup(b.x, b.y - 72, 'SCUDO INFRANTO!', '#ffe866');
+        b.orbs.splice(i, 1); continue;
+      }
+      if (!o.reflected && dist2(o.x, o.y, pcx, pcy) < (o.reflectable ? 22 : 17)) { damagePlayer(o.x); b.orbs.splice(i, 1); continue; }
+      if (o.y > 465 || o.y < -40 || o.x < 1180 || o.x > 2460) b.orbs.splice(i, 1);
     }
-    if ((player.slamming || (player.vy >= -40 && prevBottom <= b.y)) && dist2(player.x + 14, player.y + 38, b.x, b.y - 26) < 48 && b.flash <= 0) {
-      player.slamming = false; player.vy = -720; player.airJumps = player.maxAirJumps; player.stompGrace = 0.22; AudioSys.stomp(3); damageBoss(1);
+
+    // Stomp sulla testa di Malakor (o contatto diretto con danno a Piko)
+    if ((player.slamming || (player.vy >= -30 && prevBottom <= b.y - 6)) && dist2(pcx, player.y + 38, b.x, b.y - 28) < 52 && b.flash <= 0) {
+      player.slamming = false; player.vy = -740; player.airJumps = player.maxAirJumps; player.stompGrace = 0.24;
+      b.wardTimer = Math.max(b.wardTimer, 2.2); AudioSys.stomp(3); damageBoss(b.action === 'swoop_recover' ? 2 : 1);
+    } else if (b.action !== 'swoop_dash' && player.stompGrace <= 0 && dist2(pcx, pcy, b.x, b.y + 4) < 38) {
+      damagePlayer(b.x);
     }
   }
 
   function damageBoss(dmg) {
-    const b = level.boss; b.hp = Math.max(0, b.hp - dmg); b.flash = 0.45; hitStop = 0.045; cam.shake = 12;
-    AudioSys.hit(); haptic(22); spawnRing(b.x, b.y, 92, '#ffe866', 0.36, 2.8); burstP(b.x, b.y, 24, '#f08cff', 255, 0.55, 110);
-    if (b.hp <= 0) { b.defeated = true; b.shockwaves = []; b.orbs = []; AudioSys.victory(); haptic(40); spawnRing(b.x, b.y, 185, '#ffe866', 0.7, 3.5); burstP(b.x, b.y, 54, '#ffe866', 325, 0.95, 70); }
+    const b = level.boss; b.hp = Math.max(0, b.hp - dmg); b.flash = 0.42; hitStop = 0.048; cam.shake = 13;
+    AudioSys.hit(); haptic(24); spawnRing(b.x, b.y, 98, '#ffe866', 0.36, 3.0); burstP(b.x, b.y, 26, '#f08cff', 265, 0.55, 110);
+    if (b.hp <= 0) {
+      b.defeated = true; b.shockwaves = []; b.orbs = []; b.pillars = []; b.trails = [];
+      lightningAlpha = 0.85; AudioSys.victory(); haptic(45);
+      spawnRing(b.x, b.y, 210, '#ffe866', 0.75, 4.0); burstP(b.x, b.y, 60, '#ffe866', 340, 1.0, 70);
+      spawnPopup(b.x, b.y - 50, 'ECLISSI SPEZZATA!', '#ffe866');
+    }
   }
 
   // =========================================================================
@@ -1452,15 +1642,32 @@
     for (const sn of level.snappers) {
       if (sn.x < minX || sn.x > maxX) continue;
       ctx.save(); ctx.translate(sn.x, sn.y);
-      ctx.fillStyle = '#285c37'; ctx.beginPath(); ctx.ellipse(0, -3, 18, 7, 0, Math.PI, 0); ctx.fill();
+      // Base fogliare e stelo curvo
+      ctx.fillStyle = '#255c36'; ctx.strokeStyle = '#182b1d'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(-11, -3, 12, 5, -0.25, 0, 6.28); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(11, -3, 12, 5, 0.25, 0, 6.28); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#367d49'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, -2); ctx.quadraticCurveTo(Math.sin(globalTime * 3) * 4, -9, 0, -14); ctx.stroke();
       if (sn.stun > 0) {
         ctx.fillStyle = '#6c7a89'; ctx.strokeStyle = '#241421'; ctx.lineWidth = 1.8;
-        ctx.beginPath(); ctx.ellipse(0, -10, 14, 7, 0, 0, 6.28); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(0, -12, 15, 8, 0, 0, 6.28); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#ffe866'; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(Math.sin(globalTime * 8) * 9, -25, 3.2, 0, 6.28); ctx.stroke();
       } else {
-        const op = sn.state === 'snap' ? 0.14 : (sn.state === 'warn' ? 0.55 + Math.sin(globalTime * 35) * 0.15 : 0.95);
-        ctx.fillStyle = sn.state === 'snap' ? '#ff4757' : (sn.state === 'warn' ? '#ff9f43' : '#9c3670'); ctx.strokeStyle = '#241421'; ctx.lineWidth = 1.8;
-        ctx.beginPath(); ctx.ellipse(-10 * op, -18, 9, 16, -0.4 * op, 0, 6.28); ctx.fill(); ctx.stroke();
-        ctx.beginPath(); ctx.ellipse(10 * op, -18, 9, 16, 0.4 * op, 0, 6.28); ctx.fill(); ctx.stroke();
+        const op = sn.state === 'snap' ? 0.10 : (sn.state === 'warn' ? 0.52 + Math.sin(globalTime * 36) * 0.16 : 0.96);
+        const col = sn.state === 'snap' ? '#ff3b56' : (sn.state === 'warn' ? '#ff9233' : '#a82c6e');
+        [-1, 1].forEach(sd => {
+          ctx.save(); ctx.translate(0, -13); ctx.rotate(sd * 0.55 * op);
+          ctx.fillStyle = col; ctx.strokeStyle = '#241421'; ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(sd * 15, -6, sd * 6, -24); ctx.quadraticCurveTo(0, -16, 0, 0); ctx.fill(); ctx.stroke();
+          // Dentini bianchi sulle fauci
+          ctx.fillStyle = '#fff8e6';
+          for (let t = 0; t < 3; t++) {
+            const ty = -6 - t * 5.5;
+            ctx.beginPath(); ctx.moveTo(sd * 2, ty); ctx.lineTo(sd * -2.5, ty - 2); ctx.lineTo(sd * 2, ty - 4); ctx.closePath(); ctx.fill();
+          }
+          ctx.restore();
+        });
       }
       ctx.restore();
     }
@@ -1510,31 +1717,91 @@
       ctx.save(); ctx.translate(e.x, e.y); if (e.flash > 0) ctx.globalAlpha = 0.6;
       const out = '#241429';
       if (e.type === 'boar') {
+        ctx.scale(e.dir, 1);
         const trot = Math.sin(globalTime * (e.state === 'charge' ? 24 : 11)) * 4;
-        ctx.strokeStyle = out; ctx.lineWidth = 4; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(-10, -6); ctx.lineTo(-12 + trot, 0); ctx.moveTo(8, -6); ctx.lineTo(10 - trot, 0); ctx.stroke();
-        ctx.fillStyle = e.state === 'stunned' ? '#7a8799' : (e.state === 'warn' ? '#ff5964' : '#7b3fa8'); ctx.strokeStyle = out; ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.ellipse(0, -16, 21, 15, 0, 0, 6.28); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#fff3d1'; ctx.beginPath(); ctx.moveTo(e.dir * 16, -12); ctx.lineTo(e.dir * 28, -20); ctx.lineTo(e.dir * 19, -7); ctx.closePath(); ctx.fill(); ctx.stroke();
-        if (e.state === 'stunned') { ctx.strokeStyle = '#ffe866'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(Math.sin(globalTime * 8) * 10, -37, 3.8, 0, 6.28); ctx.stroke(); }
-        else if (e.state === 'warn') { ctx.fillStyle = '#ffe866'; ctx.font = '900 17px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('!', 0, -39); }
-        ctx.fillStyle = '#ffe552'; ctx.beginPath(); ctx.arc(e.dir * 9, -18, 4.2, 0, 6.28); ctx.fill();
-        ctx.fillStyle = out; ctx.beginPath(); ctx.arc(e.dir * 10.5, -18, 1.8, 0, 6.28); ctx.fill();
+        ctx.strokeStyle = out; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-11, -7); ctx.lineTo(-13 + trot, 0); ctx.moveTo(8, -7); ctx.lineTo(10 - trot, 0); ctx.stroke();
+        // Cresta dorsale spinosa
+        ctx.fillStyle = e.state === 'warn' || e.state === 'charge' ? '#ffd166' : '#d68cff'; ctx.strokeStyle = out; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(-16, -24); ctx.lineTo(-11, -35); ctx.lineTo(-5, -28); ctx.lineTo(1, -37); ctx.lineTo(7, -27); ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Corpo scolpito
+        const bGrad = ctx.createLinearGradient(0, -32, 0, -4);
+        bGrad.addColorStop(0, e.state === 'stunned' ? '#8c99ab' : (e.state === 'warn' ? '#ff6b78' : '#9448c9'));
+        bGrad.addColorStop(1, e.state === 'stunned' ? '#586373' : (e.state === 'warn' ? '#b82838' : '#4e2073'));
+        ctx.fillStyle = bGrad; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(-21, -12); ctx.quadraticCurveTo(-20, -31, 1, -30); ctx.quadraticCurveTo(21, -28, 22, -12); ctx.quadraticCurveTo(14, -4, -15, -5); ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Zanna curva e grifo
+        ctx.fillStyle = '#ff9bb8'; ctx.beginPath(); ctx.ellipse(21, -13, 4.2, 5.5, 0, 0, 6.28); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff5d6'; ctx.beginPath(); ctx.moveTo(15, -11); ctx.quadraticCurveTo(26, -13, 28, -23); ctx.quadraticCurveTo(21, -18, 17, -7); ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Occhio feroce
+        ctx.fillStyle = '#ffe552'; ctx.beginPath(); ctx.arc(9, -19, 4.2, 0, 6.28); ctx.fill();
+        ctx.fillStyle = out; ctx.beginPath(); ctx.arc(10.5, -19, 1.8, 0, 6.28); ctx.fill();
+        ctx.strokeStyle = out; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(5, -24); ctx.lineTo(14, -21); ctx.stroke();
+        ctx.scale(e.dir, 1);
+        if (e.state === 'stunned') { ctx.strokeStyle = '#ffe866'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(Math.sin(globalTime * 8) * 10, -40, 3.8, 0, 6.28); ctx.stroke(); }
+        else if (e.state === 'warn') { ctx.fillStyle = '#ffe866'; ctx.font = '900 17px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('!', 0, -41); }
       } else if (e.type === 'wasp') {
-        const wing = Math.sin(globalTime * 28) * 10;
-        ctx.fillStyle = 'rgba(180,250,255,0.78)'; ctx.strokeStyle = out; ctx.lineWidth = 1.4;
-        ctx.beginPath(); ctx.ellipse(-10, -12 + wing * 0.5, 14, 6.5, -0.4, 0, 6.28); ctx.fill(); ctx.stroke();
-        ctx.beginPath(); ctx.ellipse(10, -12 - wing * 0.5, 14, 6.5, 0.4, 0, 6.28); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#2d204a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0, 0, 18, 13, 0, 0, 6.28); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#ffe047'; ctx.fillRect(-5, -11, 5, 22); ctx.fillStyle = '#ff4d6d'; ctx.beginPath(); ctx.arc(e.dir * 10, -2, 4.2, 0, 6.28); ctx.fill();
+        ctx.scale(e.dir, 1);
+        const wing = Math.sin(globalTime * 30) * 10;
+        ctx.fillStyle = 'rgba(180,252,255,0.82)'; ctx.strokeStyle = out; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.ellipse(-8, -14 + wing * 0.5, 15, 6.5, -0.45, 0, 6.28); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(6, -14 - wing * 0.5, 13, 5.8, 0.35, 0, 6.28); ctx.fill(); ctx.stroke();
+        // Addome con pungiglione luminoso
+        ctx.fillStyle = '#ff4dc4'; ctx.beginPath(); ctx.moveTo(-14, 4); ctx.lineTo(-26, 9); ctx.lineTo(-15, -2); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#2d204a'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(-5, 2, 13, 10, -0.2, 0, 6.28); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffe047'; ctx.beginPath(); ctx.ellipse(-6, 2, 4, 9.2, -0.2, 0, 6.28); ctx.fill();
+        // Testa e occhio composto
+        ctx.fillStyle = '#3d2b63'; ctx.beginPath(); ctx.arc(10, -2, 9.5, 0, 6.28); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ff4d6d'; ctx.beginPath(); ctx.ellipse(13, -2, 4.2, 5.2, 0.15, 0, 6.28); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(14.2, -4, 1.4, 0, 6.28); ctx.fill();
       } else {
-        ctx.fillStyle = '#2f5444'; ctx.strokeStyle = out; ctx.lineWidth = 2.2; rr(ctx, -20, -54, 40, 54, 10); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#e8c488';
-        ctx.beginPath(); ctx.moveTo(-14, -52); ctx.lineTo(-22, -65); ctx.lineTo(-6, -54); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(14, -52); ctx.lineTo(22, -65); ctx.lineTo(6, -54); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#ffe85c'; ctx.beginPath(); ctx.arc(e.dir * 7, -35, 4.8, 0, 6.28); ctx.fill();
-        if (e.shielded) { ctx.strokeStyle = '#5ef2e6'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(e.dir * 24, -46); ctx.lineTo(e.dir * 24, -8); ctx.stroke(); }
-        for (let k = 0; k < 2; k++) { ctx.fillStyle = k < e.hp ? '#ff6b7a' : 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.arc(-6 + k * 12, -72, 3.5, 0, 6.28); ctx.fill(); }
+        // GUARDIANO CORAZZATO DI PIETRA E RUNE (scolpito, non più un rettangolo!)
+        const step = Math.sin(globalTime * 7.5 + e.x * 0.05) * 4.5;
+        ctx.save(); ctx.scale(e.dir, 1);
+        // Piedi massicci in marcia
+        ctx.fillStyle = '#1f382e'; ctx.strokeStyle = out; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(-8 + step, -4, 8, 4.5, 0, 0, 6.28); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(8 - step, -4, 8, 4.5, 0, 0, 6.28); ctx.fill(); ctx.stroke();
+
+        // Torso corazzato trapezoidale scolpito + muschio smeraldo sopra
+        const gGrad = ctx.createLinearGradient(0, -56, 0, -8);
+        gGrad.addColorStop(0, '#457860'); gGrad.addColorStop(1, '#213d31');
+        ctx.fillStyle = gGrad; ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-16, -8); ctx.lineTo(-23, -38); ctx.quadraticCurveTo(-18, -55, 0, -56);
+        ctx.quadraticCurveTo(18, -55, 22, -38); ctx.lineTo(15, -8); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+
+        // Spallaccio di roccia e rune luminose sul petto
+        ctx.fillStyle = '#589c78';
+        ctx.beginPath(); ctx.moveTo(-23, -38); ctx.quadraticCurveTo(-12, -48, 2, -42); ctx.lineTo(-14, -28); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#70f8ff'; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(-4, -26); ctx.lineTo(0, -18); ctx.lineTo(4, -26); ctx.stroke();
+
+        // Corna ricurve d'avorio
+        ctx.fillStyle = '#f0d29c'; ctx.strokeStyle = out; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-12, -52); ctx.quadraticCurveTo(-24, -58, -24, -68); ctx.quadraticCurveTo(-15, -62, -5, -54); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(10, -52); ctx.quadraticCurveTo(22, -58, 22, -68); ctx.quadraticCurveTo(14, -62, 5, -54); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        // Visiera scura e occhio runico ardente
+        ctx.fillStyle = '#13241d'; rr(ctx, -4, -42, 19, 10, 4); ctx.fill();
+        ctx.fillStyle = '#ffe85c'; ctx.beginPath(); ctx.ellipse(7, -37, 4.8, 3.4, -0.15, 0, 6.28); ctx.fill();
+
+        // Scudo torre curvo runico (al posto della riga dritta)
+        if (e.shielded) {
+          const shGrad = ctx.createLinearGradient(18, -50, 30, -6);
+          shGrad.addColorStop(0, '#a8ffff'); shGrad.addColorStop(0.5, '#38c9d9'); shGrad.addColorStop(1, '#1a6885');
+          ctx.fillStyle = shGrad; ctx.strokeStyle = '#122636'; ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(19, -48); ctx.quadraticCurveTo(31, -28, 19, -6);
+          ctx.lineTo(14, -10); ctx.quadraticCurveTo(23, -28, 14, -44); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(21, -40); ctx.quadraticCurveTo(27, -28, 21, -15); ctx.stroke();
+        }
+        ctx.restore();
+        for (let k = 0; k < 2; k++) { ctx.fillStyle = k < e.hp ? '#ff6b7a' : 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.arc(-6 + k * 12, -74, 3.5, 0, 6.28); ctx.fill(); }
       }
       ctx.restore();
     }
@@ -1542,9 +1809,22 @@
     for (const d of level.defeated) { ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.rot); ctx.fillStyle = '#b46eff'; ctx.beginPath(); ctx.arc(0, 0, 14, 0, 6.28); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore(); }
     if (level.boss && !level.boss.defeated) drawBoss(level.boss);
     if (!(level.boss && !level.boss.defeated)) {
-      const pt = level.portal; ctx.drawImage(glowGold, pt.x - 65, pt.y - 65, 130, 130);
-      ctx.strokeStyle = '#fff08a'; ctx.lineWidth = 3.8; ctx.beginPath(); ctx.ellipse(pt.x, pt.y, 22, 42, 0, 0, 6.28); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(pt.x, pt.y, 12 + Math.sin(globalTime * 5) * 3, 28, 0, 0, 6.28); ctx.stroke();
+      const pt = level.portal;
+      ctx.save(); ctx.translate(pt.x, pt.y);
+      ctx.drawImage(glowGold, -72, -72, 144, 144);
+      // Arco monolitico antico attorno al vortice
+      ctx.fillStyle = '#4a3d5c'; ctx.strokeStyle = '#1b1226'; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 32, 50, 0, Math.PI * 0.85, Math.PI * 2.15);
+      ctx.lineTo(20, 36); ctx.ellipse(0, 0, 21, 38, 0, Math.PI * 0.15, Math.PI * 0.85, true); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Vortice stellare interno
+      const vGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 36);
+      vGrad.addColorStop(0, '#ffffff'); vGrad.addColorStop(0.5, '#ffe875'); vGrad.addColorStop(1, 'rgba(255,165,60,0.15)');
+      ctx.fillStyle = vGrad; ctx.beginPath(); ctx.ellipse(0, 0, 20, 38, 0, 0, 6.28); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(0, 0, 11 + Math.sin(globalTime * 5.5) * 3, 25, Math.sin(globalTime * 2) * 0.12, 0, 6.28); ctx.stroke();
+      ctx.restore();
     }
 
     for (const g of ghosts) { if (!g.active) continue; ctx.globalAlpha = (g.life / g.maxLife) * 0.34; ctx.fillStyle = g.color; ctx.beginPath(); ctx.arc(g.x + 14, g.y + 21, 14, 0, 6.28); ctx.fill(); }
@@ -1582,23 +1862,294 @@
   }
 
   function drawBoss(b) {
-    for (const s of b.shockwaves) { ctx.fillStyle = '#ff7df2'; ctx.beginPath(); ctx.ellipse(s.x, s.y - 10, 18, 12, 0, Math.PI, 0); ctx.fill(); }
-    for (const o of b.orbs) { ctx.drawImage(o.reflected ? glowGold : glowPink, o.x - 36, o.y - 36, 72, 72); ctx.fillStyle = o.reflected ? '#ffe866' : '#ff4dd2'; ctx.beginPath(); ctx.arc(o.x, o.y, 12, 0, 6.28); ctx.fill(); }
-    ctx.save(); ctx.translate(b.x, b.y); ctx.drawImage(glowBoss, -160, -160);
-    ctx.fillStyle = '#ffe066'; ctx.strokeStyle = '#240c2e'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(-26, -46); ctx.lineTo(-18, -68); ctx.lineTo(-6, -52); ctx.lineTo(0, -74); ctx.lineTo(6, -52); ctx.lineTo(18, -68); ctx.lineTo(26, -46); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = b.flash > 0 ? '#ffffff' : '#2a0f3d'; ctx.strokeStyle = '#ff7df2'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(0, -48); ctx.lineTo(42, -16); ctx.lineTo(28, 42); ctx.lineTo(0, 54); ctx.lineTo(-28, 42); ctx.lineTo(-42, -16); ctx.closePath(); ctx.fill(); ctx.stroke();
-    if (b.hp <= 6) { ctx.strokeStyle = '#ffe866'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-24, -22); ctx.lineTo(-8, -4); ctx.lineTo(-14, 14); ctx.stroke(); }
-    if (b.hp <= 3) { ctx.strokeStyle = '#ff6b8b'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(22, -20); ctx.lineTo(8, 2); ctx.lineTo(16, 20); ctx.stroke(); }
-    ctx.fillStyle = '#ffe854'; ctx.beginPath(); ctx.ellipse(-14, -8, 8, 5, 0.2, 0, 6.28); ctx.ellipse(14, -8, 8, 5, -0.2, 0, 6.28); ctx.fill();
-    ctx.fillStyle = '#5ef2e6'; ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(11, 26); ctx.lineTo(0, 40); ctx.lineTo(-11, 26); ctx.closePath(); ctx.fill();
+    // 1) Corridoio d'allarme per la Picchiata Reale (Swoop)
+    if (b.action === 'swoop_windup') {
+      ctx.save();
+      const warnAlpha = 0.22 + Math.abs(Math.sin(globalTime * 28)) * 0.28;
+      ctx.fillStyle = `rgba(255, 65, 125, ${warnAlpha * 0.45})`;
+      ctx.fillRect(1260, b.swoopY - 26, 1120, 52);
+      ctx.strokeStyle = `rgba(255, 110, 165, ${warnAlpha})`;
+      ctx.lineWidth = 2.4; ctx.setLineDash([16, 12]);
+      ctx.beginPath(); ctx.moveTo(b.swoopFromX, b.swoopY); ctx.lineTo(b.swoopToX, b.swoopY); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // 2) Colonne di Fuoco dell'Eclissi (preavviso runico + eruzione verticale)
+    for (const pl of b.pillars) {
+      if (pl.state === 'warn') {
+        const pa = 0.4 + Math.abs(Math.sin(globalTime * 26)) * 0.5;
+        ctx.strokeStyle = `rgba(255, 110, 230, ${pa})`; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.ellipse(pl.x, 420, 24, 6, 0, 0, 6.28); ctx.stroke();
+        ctx.strokeStyle = `rgba(255, 232, 117, ${pa * 0.75})`; ctx.lineWidth = 2; ctx.setLineDash([8, 8]);
+        ctx.beginPath(); ctx.moveTo(pl.x, 420); ctx.lineTo(pl.x, 150); ctx.stroke(); ctx.setLineDash([]);
+      } else {
+        const wFactor = Math.min(1, pl.timer * 4.2);
+        const hw = 22 * wFactor;
+        const pGrad = ctx.createLinearGradient(pl.x - hw, 0, pl.x + hw, 0);
+        pGrad.addColorStop(0, 'rgba(196, 60, 255, 0.0)');
+        pGrad.addColorStop(0.25, 'rgba(255, 85, 220, 0.88)');
+        pGrad.addColorStop(0.5, '#fff6cc');
+        pGrad.addColorStop(0.75, 'rgba(255, 85, 220, 0.88)');
+        pGrad.addColorStop(1, 'rgba(196, 60, 255, 0.0)');
+        ctx.fillStyle = pGrad;
+        ctx.fillRect(pl.x - hw * 1.35, 145, hw * 2.7, 275);
+        ctx.drawImage(glowPink, pl.x - 42, 380, 84, 68);
+      }
+    }
+
+    // 3) Onde d'urto arcane a lama sul pavimento
+    for (const s of b.shockwaves) {
+      const dir = s.vx >= 0 ? 1 : -1;
+      ctx.save(); ctx.translate(s.x, s.y); ctx.scale(dir, 1);
+      ctx.drawImage(glowPink, -28, -36, 56, 56);
+      ctx.fillStyle = '#ff54d6'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-18, 0); ctx.quadraticCurveTo(-4, -28, 16, -24);
+      ctx.quadraticCurveTo(6, -10, 18, 0); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4) Proiettili: Sfere Riflettibili (Rosa/Oro con anello) vs Dardi Oscuri (Cremisi spinosi)
+    for (const o of b.orbs) {
+      ctx.save(); ctx.translate(o.x, o.y);
+      if (o.reflected || o.reflectable) {
+        ctx.drawImage(o.reflected ? glowGold : glowPink, -38, -38, 76, 76);
+        ctx.strokeStyle = o.reflected ? '#ffffff' : '#ffe875'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, 15 + Math.sin(globalTime * 16) * 2, 0, 6.28); ctx.stroke();
+        ctx.fillStyle = o.reflected ? '#ffe866' : '#ff5ce0';
+        ctx.beginPath(); ctx.arc(0, 0, 11, 0, 6.28); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(-3, -3, 3.8, 0, 6.28); ctx.fill();
+      } else {
+        ctx.rotate(Math.atan2(o.vy, o.vx));
+        ctx.drawImage(glowBoss, -28, -28, 56, 56);
+        ctx.fillStyle = '#ff2e63'; ctx.strokeStyle = '#24081c'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -9); ctx.lineTo(-4, 0); ctx.lineTo(-8, 9); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffe875'; ctx.beginPath(); ctx.arc(3, 0, 3.2, 0, 6.28); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 5) Scie ombra durante la Picchiata Reale
+    for (const tr of b.trails) {
+      ctx.save(); ctx.globalAlpha = (tr.life / tr.maxLife) * 0.38;
+      ctx.translate(tr.x, tr.y);
+      ctx.fillStyle = '#d442f5';
+      ctx.beginPath(); ctx.ellipse(0, 0, 36, 44, 0, 0, 6.28); ctx.fill();
+      ctx.restore();
+    }
+
+    // =====================================================================
+    // 6) CORPO PRINCIPALE DI MALAKOR, IL RE MASCHERATO
+    // =====================================================================
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    const tilt = b.action === 'swoop_dash' ? (b.swoopToX > b.swoopFromX ? 0.32 : -0.32) : Math.sin(globalTime * 2.2) * 0.05;
+    ctx.rotate(tilt);
+    ctx.drawImage(glowBoss, -175, -175, 350, 350);
+
+    // Aureola dell'Eclissi rotante dietro le spalle
+    ctx.save();
+    ctx.translate(0, -18);
+    ctx.rotate(globalTime * (0.6 + b.phase * 0.35));
+    ctx.strokeStyle = b.phase === 3 ? 'rgba(255, 90, 140, 0.72)' : 'rgba(255, 224, 115, 0.58)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(0, 0, 58, 0, 6.28); ctx.stroke();
+    ctx.fillStyle = b.phase === 3 ? '#ff5983' : '#ffe070';
+    for (let i = 0; i < 8; i++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.beginPath(); ctx.moveTo(-4, -58); ctx.lineTo(0, -72); ctx.lineTo(4, -58); ctx.closePath(); ctx.fill();
+    }
     ctx.restore();
-    b.totems.forEach(tm => {
-      ctx.save(); ctx.translate(tm.x, tm.y);
-      ctx.fillStyle = tm.state === 'stunned' ? '#ffe866' : (tm.state === 'windup' ? '#ff6384' : '#4a1c6b');
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; rr(ctx, -28, -24, 56, 48, 14); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#1b0d29'; ctx.beginPath(); ctx.arc(-9, -4, 4, 0, 6.28); ctx.arc(9, -4, 4, 0, 6.28); ctx.fill(); ctx.restore();
+
+    // Mantello Reale Spettrale a lembi fluttuanti (nessuna forma quadrata!)
+    const cloakGrad = ctx.createLinearGradient(0, -24, 0, 86);
+    cloakGrad.addColorStop(0, b.flash > 0 ? '#ffffff' : '#43125e');
+    cloakGrad.addColorStop(0.55, b.flash > 0 ? '#ffd6ff' : '#210733');
+    cloakGrad.addColorStop(1, 'rgba(18, 4, 28, 0.15)');
+    ctx.fillStyle = cloakGrad;
+    ctx.strokeStyle = b.phase === 3 ? '#ff5992' : '#c85cff';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(-42, -16);
+    ctx.quadraticCurveTo(-56, 26, -46 + Math.sin(globalTime * 6) * 7, 72);
+    ctx.lineTo(-26 + Math.cos(globalTime * 5.5) * 5, 52);
+    ctx.lineTo(-10 + Math.sin(globalTime * 7 + 1) * 6, 84);
+    ctx.lineTo(6 + Math.cos(globalTime * 6.5) * 5, 58);
+    ctx.lineTo(22 + Math.sin(globalTime * 6 + 2) * 6, 82);
+    ctx.lineTo(34 + Math.cos(globalTime * 5) * 5, 50);
+    ctx.lineTo(48 + Math.sin(globalTime * 6.2 + 3) * 7, 70);
+    ctx.quadraticCurveTo(56, 26, 42, -16);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    // Nucleo del Cuore d'Eclissi incastonato nel torace
+    ctx.fillStyle = '#14061f'; ctx.strokeStyle = '#ffe070'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, 14); ctx.lineTo(13, 30); ctx.lineTo(0, 48); ctx.lineTo(-13, 30); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = b.phase === 3 ? '#ff3b6b' : '#5ef2e6';
+    ctx.beginPath(); ctx.arc(0, 31, 6 + Math.sin(globalTime * 9) * 1.5, 0, 6.28); ctx.fill();
+
+    // Spallacci corazzati fluttuanti con corna laterali
+    const pBob = Math.sin(globalTime * 4) * 3;
+    [-1, 1].forEach(sd => {
+      ctx.save(); ctx.translate(sd * 42, -12 + pBob); ctx.scale(sd, 1);
+      ctx.fillStyle = b.flash > 0 ? '#ffffff' : '#2e1145'; ctx.strokeStyle = '#ffe070'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-14, -10); ctx.quadraticCurveTo(10, -18, 26, -32);
+      ctx.quadraticCurveTo(22, -4, 14, 12); ctx.quadraticCurveTo(-4, 10, -14, -10);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ff6be6'; ctx.beginPath(); ctx.arc(4, -4, 3.5, 0, 6.28); ctx.fill();
+      ctx.restore();
+    });
+
+    // Grandi Corna Reali Ricurve + Corona Spezzata d'Oro
+    [-1, 1].forEach(sd => {
+      ctx.save(); ctx.scale(sd, 1);
+      const hGrad = ctx.createLinearGradient(12, -38, 48, -82);
+      hGrad.addColorStop(0, '#4a1c6b'); hGrad.addColorStop(1, '#ffe070');
+      ctx.fillStyle = hGrad; ctx.strokeStyle = '#1c0829'; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(14, -36); ctx.quadraticCurveTo(44, -46, 50, -82);
+      ctx.quadraticCurveTo(32, -66, 24, -44); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    });
+
+    // Corona reale frastagliata fluttuante sopra la fronte
+    const crBob = Math.sin(globalTime * 5) * 2.5;
+    ctx.fillStyle = '#ffe066'; ctx.strokeStyle = '#240c2e'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-22, -46 + crBob); ctx.lineTo(-17, -66 + crBob); ctx.lineTo(-7, -53 + crBob);
+    ctx.lineTo(0, -75 + crBob); ctx.lineTo(7, -53 + crBob); ctx.lineTo(17, -66 + crBob); ctx.lineTo(22, -46 + crBob);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Maschera Sovrana Scolpita (ovale affilata con zigomi e zanne, zero spigoli quadrati!)
+    const maskGrad = ctx.createLinearGradient(-32, -44, 32, 26);
+    maskGrad.addColorStop(0, b.flash > 0 ? '#ffffff' : '#4a1b6d');
+    maskGrad.addColorStop(0.5, b.flash > 0 ? '#ffe8ff' : '#2a0d42');
+    maskGrad.addColorStop(1, b.flash > 0 ? '#ffd6ff' : '#160524');
+    ctx.fillStyle = maskGrad;
+    ctx.strokeStyle = b.phase === 3 ? '#ff5983' : '#e68aff';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -46);
+    ctx.quadraticCurveTo(32, -44, 34, -16);
+    ctx.quadraticCurveTo(35, 4, 20, 16);
+    ctx.lineTo(12, 27); ctx.lineTo(5, 19); ctx.lineTo(0, 28); ctx.lineTo(-5, 19); ctx.lineTo(-12, 27); ctx.lineTo(-20, 16);
+    ctx.quadraticCurveTo(-35, 4, -34, -16);
+    ctx.quadraticCurveTo(-32, -44, 0, -46);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    // Fregi dorati sulla maschera
+    ctx.strokeStyle = '#ffe070'; ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-25, -22); ctx.quadraticCurveTo(-12, -30, -5, -20);
+    ctx.moveTo(25, -22); ctx.quadraticCurveTo(12, -30, 5, -20);
+    ctx.stroke();
+
+    // Crepe incandescenti progressive (Fase 2 e Fase 3)
+    if (b.phase >= 2) {
+      ctx.strokeStyle = '#ffe866'; ctx.lineWidth = 2.0;
+      ctx.beginPath(); ctx.moveTo(-22, -34); ctx.lineTo(-13, -18); ctx.lineTo(-19, -2); ctx.lineTo(-10, 12); ctx.stroke();
+    }
+    if (b.phase >= 3) {
+      ctx.strokeStyle = '#ff4d79'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(21, -32); ctx.lineTo(12, -16); ctx.lineTo(18, 2); ctx.lineTo(8, 15); ctx.stroke();
+    }
+
+    // Tre Occhi Ardenti (2 occhi obliqui feroci + Terzo Occhio dell'Eclissi sulla fronte)
+    const eyeCol = b.action === 'swoop_windup' || b.phase === 3 ? '#ff3b6b' : '#ffe854';
+    ctx.fillStyle = eyeCol;
+    ctx.beginPath();
+    ctx.moveTo(-24, -14); ctx.quadraticCurveTo(-14, -20, -6, -9); ctx.quadraticCurveTo(-16, -6, -24, -14);
+    ctx.moveTo(24, -14); ctx.quadraticCurveTo(14, -20, 6, -9); ctx.quadraticCurveTo(16, -6, 24, -14);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(-14, -12, 2.2, 0, 6.28); ctx.arc(14, -12, 2.2, 0, 6.28); ctx.fill();
+
+    // Terzo occhio verticale sulla fronte
+    ctx.fillStyle = '#5ef2e6'; ctx.strokeStyle = '#ffe070'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(0, -30, 4.5, 8.5, 0, 0, 6.28); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#14061f'; ctx.beginPath(); ctx.ellipse(0, -30, 1.6, 5.5, 0, 0, 6.28); ctx.fill();
+
+    // Barriera dello Scudo Arcano (visibile in Fase 2/3 quando attiva o appena colpita)
+    const wardOn = b.wardTimer <= 0 && b.action !== 'swoop_recover' && b.phase >= 2;
+    if (wardOn || b.wardHit > 0) {
+      const wa = b.wardHit > 0 ? 0.78 : 0.22 + Math.sin(globalTime * 5) * 0.06;
+      ctx.strokeStyle = b.wardHit > 0 ? `rgba(112, 243, 255, ${wa})` : `rgba(215, 120, 255, ${wa})`;
+      ctx.lineWidth = b.wardHit > 0 ? 3.8 : 2.0;
+      ctx.beginPath(); ctx.arc(0, -4, 62, 0, 6.28); ctx.stroke();
+    }
+    ctx.restore();
+
+    // =====================================================================
+    // 7) ARTIGLI SPETTRALI CORAZZATI (al posto dei vecchi totem quadrati!)
+    // =====================================================================
+    b.totems.forEach((tm, idx) => {
+      // Mirino laser verticale durante il caricamento (windup)
+      if (tm.state === 'windup') {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 85, 140, 0.55)'; ctx.lineWidth = 2; ctx.setLineDash([7, 7]);
+        ctx.beginPath(); ctx.moveTo(tm.x, tm.y + 20); ctx.lineTo(tm.x, 420); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(255, 85, 140, 0.45)';
+        ctx.beginPath(); ctx.ellipse(tm.x, 420, 24, 5, 0, 0, 6.28); ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(tm.x, tm.y);
+      const side = idx === 0 ? -1 : 1;
+      if (tm.state === 'idle') ctx.rotate(Math.sin(globalTime * 3 + idx) * 0.12);
+      else if (tm.state === 'windup') ctx.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
+
+      ctx.drawImage(tm.state === 'stunned' ? glowGold : glowPink, -46, -46, 92, 92);
+
+      // Fiamma spettrale sopra il dorso del guanto
+      ctx.fillStyle = tm.state === 'stunned' ? 'rgba(255,232,102,0.45)' : 'rgba(195,75,255,0.45)';
+      ctx.beginPath();
+      ctx.moveTo(-18, -12); ctx.quadraticCurveTo(-8, -38 - Math.sin(globalTime * 12 + idx) * 6, 0, -26);
+      ctx.quadraticCurveTo(10, -42 - Math.cos(globalTime * 11) * 6, 18, -12); ctx.closePath(); ctx.fill();
+
+      // Dorso corazzato scolpito dell'artiglio
+      const cGrad = ctx.createLinearGradient(0, -24, 0, 18);
+      if (tm.state === 'stunned') { cGrad.addColorStop(0, '#fff099'); cGrad.addColorStop(1, '#d98a2b'); }
+      else if (tm.state === 'windup' || tm.state === 'slam') { cGrad.addColorStop(0, '#ff6b8b'); cGrad.addColorStop(1, '#8c1642'); }
+      else { cGrad.addColorStop(0, '#5e2485'); cGrad.addColorStop(1, '#260b3d'); }
+
+      ctx.fillStyle = cGrad; ctx.strokeStyle = '#ffe070'; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-24, -6); ctx.quadraticCurveTo(-20, -24, 0, -25);
+      ctx.quadraticCurveTo(20, -24, 24, -6);
+      ctx.lineTo(18, 10); ctx.lineTo(-18, 10); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+
+      // 4 Artigli affilati ricurvi verso il basso (divaricati quando stordito a terra)
+      const spread = tm.state === 'stunned' ? 1.28 : (tm.state === 'windup' ? 0.82 : 1.0);
+      ctx.fillStyle = tm.state === 'stunned' ? '#fff5cc' : '#e8b8ff';
+      ctx.strokeStyle = '#1b0829'; ctx.lineWidth = 1.8;
+      [-15, -5, 5, 15].forEach((ox, ti) => {
+        const tx = ox * spread, len = (ti === 1 || ti === 2) ? 24 : 19;
+        ctx.beginPath();
+        ctx.moveTo(tx - 4.5, 8);
+        ctx.quadraticCurveTo(tx + side * 3, 8 + len * 0.6, tx + (ox * 0.25), 8 + len);
+        ctx.quadraticCurveTo(tx + 4.5, 8 + len * 0.45, tx + 4.5, 8);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      });
+
+      // Occhio runico sul palmo/dorso del guanto
+      ctx.fillStyle = '#190726'; ctx.beginPath(); ctx.ellipse(0, -6, 9, 6, 0, 0, 6.28); ctx.fill();
+      ctx.fillStyle = tm.state === 'stunned' ? '#ffe866' : '#5ef2e6';
+      ctx.beginPath(); ctx.arc(0, -6, 4.2, 0, 6.28); ctx.fill();
+
+      if (tm.state === 'stunned') {
+        ctx.strokeStyle = '#ffe866'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(Math.sin(globalTime * 10) * 14, -32, 4, 0, 6.28); ctx.stroke();
+      }
+      ctx.restore();
     });
   }
 
@@ -1625,10 +2176,24 @@
     for (let i = 0; i < 3; i++) { ctx.fillStyle = i < player.cagesFreed ? '#70f3ff' : 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.arc(256 + i * 16, 28, 4.8, 0, 6.28); ctx.fill(); }
 
     if (level.boss && level.boss.active && !level.boss.defeated) {
-      const bw = Math.min(340, viewW * 0.4), bx = (viewW - bw) * 0.5;
-      ctx.fillStyle = '#fff'; ctx.font = '700 11px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('MALAKOR, IL RE MASCHERATO', viewW * 0.5, 17);
-      ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(ctx, bx, 22, bw, 8, 4); ctx.fill();
-      ctx.fillStyle = '#ff6be6'; rr(ctx, bx, 22, bw * (level.boss.hp / level.boss.maxHp), 8, 4); ctx.fill();
+      const b = level.boss;
+      const bw = Math.min(350, viewW * 0.38), bx = (viewW - bw) * 0.5;
+      ctx.fillStyle = 'rgba(14, 8, 24, 0.68)'; ctx.strokeStyle = 'rgba(255, 224, 112, 0.55)'; ctx.lineWidth = 1.4;
+      rr(ctx, bx - 12, 7, bw + 24, 34, 12); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffe875'; ctx.font = '800 10.5px Georgia, serif'; ctx.textAlign = 'center';
+      ctx.fillText(`MALAKOR, IL RE MASCHERATO  •  FASE ${b.phase === 1 ? 'I' : (b.phase === 2 ? 'II' : 'III')}`, viewW * 0.5, 20);
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; rr(ctx, bx, 25, bw, 9, 4.5); ctx.fill();
+      if (b.dispHp > b.hp + 0.05) {
+        ctx.fillStyle = '#fff2a6'; rr(ctx, bx, 25, bw * (b.dispHp / b.maxHp), 9, 4.5); ctx.fill();
+      }
+      const hpGrad = ctx.createLinearGradient(bx, 0, bx + bw, 0);
+      hpGrad.addColorStop(0, b.phase === 3 ? '#ff2e63' : '#b845ff');
+      hpGrad.addColorStop(1, b.phase === 3 ? '#ff8e53' : '#ff6be6');
+      ctx.fillStyle = hpGrad; rr(ctx, bx, 25, bw * (b.hp / b.maxHp), 9, 4.5); ctx.fill();
+      // Tacche di cambio fase (5/16 e 11/16)
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.fillRect(bx + bw * (5 / 16), 25, 1.5, 9);
+      ctx.fillRect(bx + bw * (11 / 16), 25, 1.5, 9);
     } else {
       const pw = Math.min(180, viewW * 0.22), px = (viewW - pw) * 0.5, prog = Math.max(0, Math.min(1, player.x / level.portal.x));
       ctx.fillStyle = 'rgba(10,18,26,0.38)'; rr(ctx, px - 6, 20, pw + 12, 16, 8); ctx.fill();
@@ -2311,16 +2876,6 @@
         ctx.beginPath(); ctx.arc(cx, cy, 34, 0, 6.28); ctx.arc(cx + 30, cy + 6, 26, 0, 6.28); ctx.fill();
       }
 
-      // Sottotitolo descrittivo dell'isola selezionata in pillola morbida
-      const selB = BIOMES[selectedLevel];
-      ctx.textAlign = 'center';
-      ctx.font = 'italic 14px Georgia, serif';
-      const subW = Math.min(viewW - 40, ctx.measureText(selB.subtitle).width + 36);
-      ctx.fillStyle = 'rgba(10,18,28,0.46)';
-      rr(ctx, viewW * 0.5 - subW * 0.5, viewH * 0.725 - 16, subW, 24, 12); ctx.fill();
-      ctx.fillStyle = '#fff5d1';
-      ctx.fillText(selB.subtitle, viewW * 0.5, viewH * 0.725);
-
       // Pulsante ESPLORA ISOLA con lucentezza dorata animata
       const bw = 240, bh = 46, bx = viewW * 0.5 - bw * 0.5, by = viewH * 0.805;
       const bg = ctx.createLinearGradient(bx, by, bx, by + bh);
@@ -2335,6 +2890,7 @@
       ctx.beginPath(); ctx.moveTo(shimX, by); ctx.lineTo(shimX + 26, by); ctx.lineTo(shimX + 8, by + bh); ctx.lineTo(shimX - 18, by + bh); ctx.closePath(); ctx.fill();
       ctx.restore();
 
+      ctx.textAlign = 'center';
       ctx.fillStyle = '#29170b'; ctx.font = '900 14.5px -apple-system, sans-serif';
       ctx.fillText('▶  ESPLORA ISOLA', viewW * 0.5, by + 28);
       ctx.restore();
