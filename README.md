@@ -1,4 +1,8 @@
-# Piko: Le Isole del Vento
+# 🌬️ Piko: Le Isole del Vento
+
+> Platformer 2D mobile-first a 60 FPS, in un singolo file HTML5 Canvas, senza dipendenze esterne.
+
+[![Gioca Ora](https://img.shields.io/badge/GIOCA%20ORA-Live%20su%20GitHub%20Pages-success?style=for-the-badge&logo=github)](https://davide-raimondi.github.io/piko/)
 
 Platformer 2D in HTML5 Canvas ottimizzato per mobile (60 FPS, controlli touch e gamepad) e desktop.
 
@@ -9,3 +13,22 @@ Platformer 2D in HTML5 Canvas ottimizzato per mobile (60 FPS, controlli touch e 
 
 ## Avvio
 Apri direttamente `index.html` in qualsiasi browser moderno (oppure pubblica la repository con **GitHub Pages** per giocarci online da smartphone e PC).
+
+## 🕹 Come Giocare
+
+Gioca subito online dal browser, su smartphone o PC:
+
+👉 **[Gioca ora a Piko su GitHub Pages](https://davide-raimondi.github.io/piko/)**
+
+### Esecuzione in Locale
+1. Clona il repository:
+```bash
+git clone https://github.com/davide-raimondi/piko.git
+```
+2. Apri il file `index.html` in qualsiasi browser moderno.
+
+## 🤝 Crediti e Contatti
+
+Sviluppato da **Davide Raimondi**.
+- **GitHub**: [@davide-raimondi](https://github.com/davide-raimondi)
+- **Instagram**: [@davide.raimondi94](https://www.instagram.com/davide.raimondi94)
