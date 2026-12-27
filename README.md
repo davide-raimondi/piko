@@ -2,6 +2,11 @@
 
 *60 FPS 2D platformer across four floating islands, with touch and gamepad controls, in a single HTML file.*
 
+
+<p align="center">
+  <img src="https://image.thum.io/get/width/540/https://davide-raimondi.github.io/piko/" alt="Schermata di piko" width="320" />
+</p>
+
 > Platformer 2D mobile-first a 60 FPS, in un singolo file HTML5 Canvas, senza dipendenze esterne.
 
 [![Gioca Ora](https://img.shields.io/badge/GIOCA%20ORA-Live%20su%20GitHub%20Pages-success?style=for-the-badge&logo=github)](https://davide-raimondi.github.io/piko/)
